@@ -1,5 +1,3 @@
-FROM postgres
-
+FROM docker.io/library/postgres:17-alpine
 COPY ./postgresql/init.sql /docker-entrypoint-initdb.d/
-
 EXPOSE 5432

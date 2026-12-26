@@ -1,16 +1,16 @@
-FROM node:14
-
-# Create app directory
+FROM docker.io/library/node:26-alpine AS build
 WORKDIR /app
-
-
-COPY ./react/client/package*.json ./
-
-RUN yarn install
-
-# copy all files into the image
+COPY ./react/client/package.json ./react/client/yarn.lock ./
+RUN npm install -g yarn@1.22.22 && yarn install --frozen-lockfile
 COPY ./react/client/ .
+# The build still uses MD4 hashes, which current OpenSSL keeps in the legacy provider.
+ENV NODE_OPTIONS=--openssl-legacy-provider REACT_APP_BASE_URL=/
+RUN yarn build
 
-EXPOSE 3000
-
-CMD ["yarn", "run", "start"]
+FROM docker.io/nginxinc/nginx-unprivileged:mainline-alpine
+USER root
+RUN apk upgrade --no-cache
+USER 101
+COPY ./react/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/build /usr/share/nginx/html
+EXPOSE 8080

@@ -18,6 +18,7 @@ app.get("/todos", async (req, res) => {
     res.json(allTodos.rows);
   } catch (error) {
     console.error(error.message);
+    res.sendStatus(500);
   }
 });
 
@@ -32,6 +33,7 @@ app.get("/todos/:id", async (req, res) => {
     res.json(todo.rows);
   } catch (error) {
     console.error(error.message);
+    res.sendStatus(500);
   }
 });
 
@@ -47,6 +49,7 @@ app.post("/todos", async (req, res) => {
     res.json(newTodo.rows);
   } catch (error) {
     console.error(error.message);
+    res.sendStatus(500);
   }
 });
 
@@ -62,6 +65,7 @@ app.put("/todos/:id", async (req, res) => {
     res.json("Todo was updated!");
   } catch (error) {
     console.error(error.message);
+    res.sendStatus(500);
   }
 });
 
@@ -75,6 +79,7 @@ app.delete("/todos/:id", async (req, res) => {
     res.json("Todo was deleted successfully!");
   } catch (error) {
     console.error(error.message);
+    res.sendStatus(500);
   }
 });
 

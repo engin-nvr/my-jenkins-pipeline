@@ -4,10 +4,6 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
-    github = {
-      source = "integrations/github"
-      version = "~> 6.0"
-    }
   }
 }
 
@@ -15,18 +11,8 @@ provider "aws" {
   region = "us-east-1"
 }
 
-provider "github" {
-  token = var.git-token
-}
-
-resource "github_repository" "todo-app" {
-  name        = var.git-repo-name
-  description = "todo-app github repo"
-  visibility = "private"
-}
-
 resource "aws_s3_bucket" "backend" {
-  bucket = var.backend
+  bucket        = var.backend
   force_destroy = true
 }
 
@@ -35,6 +21,14 @@ resource "aws_s3_bucket_versioning" "backend" {
   versioning_configuration {
     status = "Enabled"
   }
+}
+
+resource "aws_s3_bucket_public_access_block" "backend" {
+  bucket                  = aws_s3_bucket.backend.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
 }
 
 resource "aws_iam_role" "aws_access" {
@@ -62,34 +56,42 @@ resource "aws_iam_instance_profile" "ec2-profile" {
 }
 
 data "aws_ami" "al2023" {
-  most_recent      = true
-  owners           = ["amazon"]
+  most_recent = true
+  owners      = ["amazon"]
 
   filter {
-    name = "virtualization-type"
+    name   = "virtualization-type"
     values = ["hvm"]
   }
 
   filter {
-    name = "architecture"
+    name   = "architecture"
     values = ["x86_64"]
   }
   filter {
-    name = "name"
+    name   = "name"
     values = ["al2023-ami-2023*"]
   }
 }
 
 resource "aws_instance" "tf-jenkins-server" {
-  ami = data.aws_ami.al2023.id
-  instance_type = var.instancetype
-  key_name      = var.mykey
+  ami                    = data.aws_ami.al2023.id
+  instance_type          = var.instancetype
+  key_name               = var.mykey
   vpc_security_group_ids = [aws_security_group.tf-jenkins-sec-gr.id]
-  iam_instance_profile = aws_iam_instance_profile.ec2-profile.name
+  iam_instance_profile   = aws_iam_instance_profile.ec2-profile.name
   tags = {
     Name = var.tag
   }
   user_data = file("jenkins.sh")
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  root_block_device {
+    encrypted = true
+  }
 }
 
 resource "aws_security_group" "tf-jenkins-sec-gr" {
@@ -98,24 +100,17 @@ resource "aws_security_group" "tf-jenkins-sec-gr" {
     Name = var.jenkins-sg
   }
   ingress {
-    from_port   = 80
-    protocol    = "tcp"
-    to_port     = 80
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
     from_port   = 22
     protocol    = "tcp"
     to_port     = 22
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.allowed_cidr]
   }
 
   ingress {
     from_port   = 8080
     protocol    = "tcp"
     to_port     = 8080
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.allowed_cidr]
   }
 
   egress {

@@ -7,7 +7,7 @@ terraform {
   }
   backend "s3" {
     bucket = "jenkins-project-backend-o"
-    key = "backend/tf-backend-jenkins.tfstate"
+    key    = "backend/tf-backend-jenkins.tfstate"
     region = "us-east-1"
   }
 }
@@ -20,22 +20,38 @@ variable "tags" {
   default = ["postgresql", "nodejs", "react"]
 }
 
+variable "allowed_cidr" {
+  description = "IP range that may open the web page, set by the pipeline"
+}
+
+data "aws_security_group" "jenkins" {
+  name = "jenkins-server-sec-gr-208"
+}
+
 resource "aws_instance" "managed_nodes" {
-  ami = "ami-0583d8c7a9c35822c"
-  count = 3
-  instance_type = "t2.micro" 
-  key_name = "project-208"
+  ami                    = "ami-0583d8c7a9c35822c"
+  count                  = 3
+  instance_type          = "t2.micro"
+  key_name               = "project-208"
   vpc_security_group_ids = [aws_security_group.tf-sec-gr.id]
-  iam_instance_profile = aws_iam_instance_profile.ec2-profile.name
+  iam_instance_profile   = aws_iam_instance_profile.ec2-profile.name
   tags = {
-    Name = "ansible_${element(var.tags, count.index )}"
-    stack = "ansible_project"
+    Name        = "ansible_${element(var.tags, count.index)}"
+    stack       = "ansible_project"
     environment = "development"
   }
   user_data = <<-EOF
               #!/bin/bash
               dnf upgrade -y
               EOF
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  root_block_device {
+    encrypted = true
+  }
 }
 
 resource "aws_iam_role" "aws_access" {
@@ -69,28 +85,28 @@ resource "aws_security_group" "tf-sec-gr" {
   }
 
   ingress {
-    from_port   = 22
-    protocol    = "tcp"
-    to_port     = 22
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port       = 22
+    protocol        = "tcp"
+    to_port         = 22
+    security_groups = [data.aws_security_group.jenkins.id]
   }
   ingress {
-    from_port   = 5000
-    protocol    = "tcp"
-    to_port     = 5000
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port = 5000
+    protocol  = "tcp"
+    to_port   = 5000
+    self      = true
   }
   ingress {
     from_port   = 3000
     protocol    = "tcp"
     to_port     = 3000
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.allowed_cidr]
   }
   ingress {
-    from_port   = 5432
-    protocol    = "tcp"
-    to_port     = 5432
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port = 5432
+    protocol  = "tcp"
+    to_port   = 5432
+    self      = true
   }
 
   egress {
@@ -103,12 +119,4 @@ resource "aws_security_group" "tf-sec-gr" {
 
 output "react_ip" {
   value = "http://${aws_instance.managed_nodes[2].public_ip}:3000"
-}
-
-output "node_public_ip" {
-  value = aws_instance.managed_nodes[1].public_ip
-}
-
-output "postgre_private_ip" {
-  value = aws_instance.managed_nodes[0].private_ip
 }
